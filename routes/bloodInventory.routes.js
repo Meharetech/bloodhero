@@ -1,11 +1,12 @@
 const express = require('express');
 const router = express.Router();
 const bloodInventoryController = require('../controllers/bloodInventory.controller');
-const { protect, authorize } = require('../middleware/auth');
+const auth = require('../middleware/auth');
+const checkRole = require('../middleware/checkRole');
 
 // All routes require authentication and hospital authorization
-router.use(protect);
-router.use(authorize('hospital'));
+router.use(auth);
+router.use(checkRole(['hospital']));
 
 // Get all blood inventory for the logged-in hospital
 router.get('/', bloodInventoryController.getHospitalInventory);
