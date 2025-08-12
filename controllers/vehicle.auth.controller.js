@@ -45,22 +45,83 @@ exports.register = async (req, res) => {
       { expiresIn: '24h' }
     );
 
-    // Create verification URL
-    const verificationUrl = `${process.env.FRONTEND_URL}/vehicle/verify-email?token=${token}`;
+    // Create verification URL with robust fallback
+    let frontendUrl = process.env.FRONTEND_URL;
+    console.log('FRONTEND_URL from env:', process.env.FRONTEND_URL);
+    console.log('NODE_ENV from env:', process.env.NODE_ENV);
+    
+    if (!frontendUrl) {
+      // Try to determine the frontend URL based on environment
+      if (process.env.NODE_ENV === 'production') {
+        frontendUrl = 'https://thebloodhero.com';
+      } else {
+        frontendUrl = 'http://localhost:3015';
+      }
+    }
+    console.log('Using frontend URL:', frontendUrl);
+    const verificationUrl = `${frontendUrl}/vehicle/verify-email?token=${token}`;
+    console.log('Generated verification URL:', verificationUrl);
 
     // Send email verification
     try {
       const emailSubject = 'Blood Hero - Verify Your Vehicle Owner Account';
       const emailHtml = `
-          <h1>Welcome to Blood Hero!</h1>
-          <p>Thank you for registering as a vehicle owner with our platform.</p>
-          <p>Please verify your email by clicking the button below:</p>
-          <a href="${verificationUrl}" style="display: inline-block; background-color: #dc3545; color: white; padding: 10px 20px; text-decoration: none; border-radius: 5px;">Verify Email</a>
-          <p>If the button doesn't work, please copy and paste this link into your browser:</p>
-          <p>${verificationUrl}</p>
-          <p>This link will expire in 24 hours.</p>
-          <p>Thank you for joining our emergency transportation network!</p>
-        `;
+        <!DOCTYPE html>
+        <html lang="en">
+        <head>
+          <meta charset="UTF-8">
+          <meta name="viewport" content="width=device-width, initial-scale=1.0">
+          <title>Blood Hero - Email Verification</title>
+          <style>
+            body { font-family: Arial, sans-serif; line-height: 1.6; color: #333; }
+            .container { max-width: 600px; margin: 0 auto; padding: 20px; }
+            .header { background: linear-gradient(135deg, #dc3545, #c82333); color: white; padding: 30px; text-align: center; border-radius: 10px 10px 0 0; }
+            .content { background: #f8f9fa; padding: 30px; border-radius: 0 0 10px 10px; }
+            .button { display: inline-block; background-color: #dc3545; color: white; padding: 15px 30px; text-decoration: none; border-radius: 8px; font-weight: bold; margin: 20px 0; }
+            .button:hover { background-color: #c82333; }
+            .footer { text-align: center; margin-top: 30px; padding-top: 20px; border-top: 1px solid #dee2e6; color: #6c757d; font-size: 14px; }
+            .link { word-break: break-all; background: #e9ecef; padding: 10px; border-radius: 5px; margin: 15px 0; }
+          </style>
+        </head>
+        <body>
+          <div class="container">
+            <div class="header">
+              <h1>🚗 Blood Hero</h1>
+              <p>Emergency Transportation Network</p>
+            </div>
+            <div class="content">
+              <h2>Welcome to Blood Hero!</h2>
+              <p>Hello <strong>${vehicleUser.name}</strong>,</p>
+              <p>Thank you for registering as a vehicle owner with our platform. You're now part of our emergency transportation network that helps save lives!</p>
+              
+              <p><strong>Please verify your email address by clicking the button below:</strong></p>
+              
+              <div style="text-align: center;">
+                <a href="${verificationUrl}" class="button">✅ Verify Email Address</a>
+              </div>
+              
+              <p><strong>If the button doesn't work, please copy and paste this link into your browser:</strong></p>
+              <div class="link">${verificationUrl}</div>
+              
+              <p><strong>Important:</strong></p>
+              <ul>
+                <li>This verification link will expire in 24 hours</li>
+                <li>Please verify your email to activate your account</li>
+                <li>After verification, you can login and start helping with emergency transportation</li>
+              </ul>
+              
+              <p>Thank you for joining our mission to save lives through emergency blood transportation!</p>
+              
+              <p>Best regards,<br><strong>The Blood Hero Team</strong></p>
+            </div>
+            <div class="footer">
+              <p>This is an automated email. Please do not reply to this message.</p>
+              <p>© 2024 Blood Hero. All rights reserved.</p>
+            </div>
+          </div>
+        </body>
+        </html>
+      `;
       
       await sendEmail(email, emailSubject, emailHtml);
     } catch (err) {

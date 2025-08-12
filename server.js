@@ -40,7 +40,7 @@ const bloodInventoryRoutes = require('./routes/bloodInventory.routes');
 
 // Initialize express app
 const app = express();
-const PORT = process.env.PORT || 5000;
+const PORT = process.env.PORT || 3011;
 
 // Create HTTP server
 const server = http.createServer(app);
@@ -53,7 +53,7 @@ connectDB();
 
 // Middleware
 app.use(cors({
-  origin: ['https://newbrahul.onrender.com', '', 'http://thebloodhero.com', 'https://www.thebloodhero.com', 'http://www.thebloodhero.com', 'http://localhost:3000', 'http://localhost:3012'],
+  origin: ['https://newbrahul.onrender.com', '', 'http://thebloodhero.com', 'https://www.thebloodhero.com', 'http://www.thebloodhero.com', 'http://localhost:3015', 'http://localhost:3012'],
   credentials: true,
   methods: ['GET', 'POST', 'PUT', 'DELETE', 'OPTIONS', 'PATCH'],
   allowedHeaders: ['Content-Type', 'Authorization', 'X-Requested-With', 'x-auth-token', '*']
@@ -85,6 +85,20 @@ const uploadsDir = path.join(__dirname, 'uploads');
 if (!fs.existsSync(uploadsDir)) {
   fs.mkdirSync(uploadsDir, { recursive: true });
   console.log('Created uploads directory');
+}
+
+// Ensure volunteers uploads directory exists
+const volunteersUploadsDir = path.join(__dirname, 'uploads', 'volunteers');
+if (!fs.existsSync(volunteersUploadsDir)) {
+  fs.mkdirSync(volunteersUploadsDir, { recursive: true });
+  console.log('Created volunteers uploads directory');
+}
+
+// Ensure NGO uploads directory exists
+const ngoUploadsDir = path.join(__dirname, 'uploads', 'ngos');
+if (!fs.existsSync(ngoUploadsDir)) {
+  fs.mkdirSync(ngoUploadsDir, { recursive: true });
+  console.log('Created NGO uploads directory');
 }
 
 // Static folder for uploads
@@ -125,6 +139,8 @@ app.use('/api', featuredProjectRoutes);
 app.use('/api/public', publicProjectRoutes);
 app.use('/api/public', publicVehicleBookingRoutes);
 app.use('/api/bank-details', bankDetailsRoutes);
+console.log('Bank details routes registered at /api/bank-details');
+
 app.use('/api/payment-proofs', paymentProofRoutes);
 app.use('/api/hospitals', hospitalRoutes);
 app.use('/api/blood-inventory', bloodInventoryRoutes);
@@ -136,6 +152,8 @@ app.use('/location', locationRoutes);
 app.get('/', (req, res) => {
   res.send('BloodHero API is running');
 });
+
+
 
 // Error handling middleware
 app.use(errorHandler);

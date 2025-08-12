@@ -1,65 +1,136 @@
 const express = require('express');
 const router = express.Router();
 const { check } = require('express-validator');
+const multer = require('multer');
+const path = require('path');
 const volunteerController = require('../controllers/volunteer.controller');
-const auth = require('../middleware/auth');
+const ngoAuth = require('../middleware/ngoAuth');
 
-// @route   GET /api/volunteers
-// @desc    Get all volunteers
-// @access  Public
-router.get('/', volunteerController.getAllVolunteers);
+// Configure multer for file uploads
+const storage = multer.diskStorage({
+  destination: function (req, file, cb) {
+    cb(null, 'uploads/volunteers/');
+  },
+  filename: function (req, file, cb) {
+    const uniqueSuffix = Date.now() + '-' + Math.round(Math.random() * 1E9);
+    cb(null, file.fieldname + '-' + uniqueSuffix + path.extname(file.originalname));
+  }
+});
 
-// @route   GET /api/volunteers/me
-// @desc    Get current user's volunteer profile
-// @access  Private
-router.get('/me', auth, volunteerController.getMyVolunteerProfile);
+const upload = multer({ 
+  storage: storage,
+  limits: {
+    fileSize: 5 * 1024 * 1024 // 5MB limit
+  },
+  fileFilter: function (req, file, cb) {
+    if (file.mimetype.startsWith('image/')) {
+      cb(null, true);
+    } else {
+      cb(new Error('Only image files are allowed'), false);
+    }
+  }
+});
 
-// @route   GET /api/volunteers/:id
-// @desc    Get volunteer by ID
-// @access  Public
-router.get('/:id', volunteerController.getVolunteerById);
+// All routes require NGO authentication
+router.use(ngoAuth);
 
-// @route   POST /api/volunteers
-// @desc    Create or update volunteer profile
-// @access  Private
+/**
+ * @route   POST /api/volunteers
+ * @desc    Create a new volunteer
+ * @access  Private (NGO only)
+ */
 router.post(
   '/',
+  upload.single('profilePicture'),
   [
-    auth,
-    [
-      check('phone', 'Phone number is required').not().isEmpty(),
-      check('skills', 'Skills are required').isArray(),
-      check('availability', 'Availability information is required').not().isEmpty(),
-      check('location', 'Location is required').not().isEmpty()
-    ]
+    check('firstName', 'First name is required').not().isEmpty(),
+    check('lastName', 'Last name is required').not().isEmpty(),
+    check('email', 'Please include a valid email').isEmail(),
+    check('phone', 'Phone number is required').not().isEmpty(),
+    check('skills', 'At least one skill is required').not().isEmpty(),
+    check('interests', 'At least one interest is required').not().isEmpty()
   ],
-  volunteerController.createVolunteerProfile
+  volunteerController.createVolunteer
 );
 
-// @route   PUT /api/volunteers/assignment
-// @desc    Update volunteer assignment
-// @access  Private
+/**
+ * @route   GET /api/volunteers
+ * @desc    Get all volunteers for an NGO
+ * @access  Private (NGO only)
+ */
+router.get('/', volunteerController.getNGOVolunteers);
+
+/**
+ * @route   GET /api/volunteers/search
+ * @desc    Search volunteers
+ * @access  Private (NGO only)
+ */
+router.get('/search', volunteerController.searchVolunteers);
+
+/**
+ * @route   GET /api/volunteers/stats
+ * @desc    Get volunteer statistics
+ * @access  Private (NGO only)
+ */
+router.get('/stats', volunteerController.getVolunteerStats);
+
+/**
+ * @route   GET /api/volunteers/:id/id-card
+ * @desc    Get volunteer ID card data (volunteer + NGO info)
+ * @access  Private (NGO only)
+ */
+router.get('/:id/id-card', volunteerController.getVolunteerIdCardData);
+
+/**
+ * @route   GET /api/volunteers/:id/verify
+ * @desc    Verify volunteer (public endpoint for QR code)
+ * @access  Public
+ */
+router.get('/:id/verify', volunteerController.verifyVolunteer);
+
+/**
+ * @route   GET /api/volunteers/:id
+ * @desc    Get volunteer by ID
+ * @access  Private (NGO only)
+ */
+router.get('/:id', volunteerController.getVolunteerById);
+
+/**
+ * @route   PUT /api/volunteers/:id
+ * @desc    Update volunteer
+ * @access  Private (NGO only)
+ */
 router.put(
-  '/assignment',
+  '/:id',
+  upload.single('profilePicture'),
   [
-    auth,
-    [
-      check('requestId', 'Request ID is required').not().isEmpty(),
-      check('assignmentModel', 'Assignment model is required').isIn(['BloodRequest', 'EmergencyRequest']),
-      check('status', 'Status is required').isIn(['assigned', 'completed', 'cancelled'])
-    ]
+    check('firstName', 'First name is required').not().isEmpty(),
+    check('lastName', 'Last name is required').not().isEmpty(),
+    check('email', 'Please include a valid email').isEmail(),
+    check('phone', 'Phone number is required').not().isEmpty()
   ],
-  volunteerController.updateAssignment
+  volunteerController.updateVolunteer
 );
 
-// @route   GET /api/volunteers/nearby
-// @desc    Find nearby volunteers
-// @access  Private
-router.get('/nearby', auth, volunteerController.findNearbyVolunteers);
+/**
+ * @route   PATCH /api/volunteers/:id/status
+ * @desc    Update volunteer status
+ * @access  Private (NGO only)
+ */
+router.patch(
+  '/:id/status',
+  [
+    check('status', 'Status is required').not().isEmpty(),
+    check('status', 'Status must be pending, active, or inactive').isIn(['pending', 'active', 'inactive'])
+  ],
+  volunteerController.updateVolunteerStatus
+);
 
-// @route   DELETE /api/volunteers
-// @desc    Delete volunteer profile
-// @access  Private
-router.delete('/', auth, volunteerController.deleteVolunteerProfile);
+/**
+ * @route   DELETE /api/volunteers/:id
+ * @desc    Delete volunteer
+ * @access  Private (NGO only)
+ */
+router.delete('/:id', volunteerController.deleteVolunteer);
 
 module.exports = router;

@@ -1,15 +1,106 @@
 const mongoose = require('mongoose');
 
-const volunteerSchema = new mongoose.Schema({
-  user: {
+const VolunteerSchema = new mongoose.Schema({
+  ngo: {
     type: mongoose.Schema.Types.ObjectId,
-    ref: 'User',
+    ref: 'NGO',
     required: true
+  },
+  // Support both name and firstName/lastName for flexibility
+  name: {
+    type: String,
+    trim: true
+  },
+  firstName: {
+    type: String,
+    required: [true, 'First name is required'],
+    trim: true
+  },
+  lastName: {
+    type: String,
+    required: [true, 'Last name is required'],
+    trim: true
+  },
+  email: {
+    type: String,
+    required: [true, 'Email is required'],
+    unique: true,
+    lowercase: true,
+    trim: true
+  },
+  phone: {
+    type: String,
+    required: [true, 'Phone number is required'],
+    trim: true
+  },
+  dateOfBirth: {
+    type: Date
+  },
+  gender: {
+    type: String,
+    enum: ['male', 'female', 'other', 'prefer-not-to-say'],
+    default: 'prefer-not-to-say'
+  },
+  bloodGroup: {
+    type: String,
+    enum: ['A+', 'A-', 'B+', 'B-', 'AB+', 'AB-', 'O+', 'O-'],
+    trim: true
+  },
+  address: {
+    type: String,
+    trim: true
+  },
+  city: {
+    type: String,
+    trim: true
+  },
+  state: {
+    type: String,
+    trim: true
+  },
+  country: {
+    type: String,
+    trim: true,
+    default: 'India'
+  },
+  pincode: {
+    type: String,
+    trim: true
+  },
+  postalCode: {
+    type: String,
+    trim: true
+  },
+  emergencyContact: {
+    name: {
+      type: String,
+      trim: true
+    },
+    relationship: {
+      type: String,
+      trim: true
+    },
+    phone: {
+      type: String,
+      trim: true
+    }
   },
   skills: [{
     type: String,
-    enum: ['driving', 'medical', 'coordination', 'counseling', 'technical', 'other']
+    trim: true
   }],
+  interests: [{
+    type: String,
+    trim: true
+  }],
+  education: {
+    type: String,
+    trim: true
+  },
+  occupation: {
+    type: String,
+    trim: true
+  },
   availability: {
     weekdays: {
       type: Boolean,
@@ -23,82 +114,92 @@ const volunteerSchema = new mongoose.Schema({
       type: Boolean,
       default: false
     },
-    mornings: {
-      type: Boolean,
-      default: false
-    },
-    fullTime: {
+    flexible: {
       type: Boolean,
       default: false
     }
-  },
-  address: {
-    street: String,
-    city: String,
-    state: String,
-    zipCode: String,
-    country: String
-  },
-  location: {
-    type: {
-      type: String,
-      enum: ['Point'],
-      default: 'Point'
-    },
-    coordinates: {
-      type: [Number], // [longitude, latitude]
-      required: true
-    }
-  },
-  phone: {
-    type: String,
-    required: true
   },
   experience: {
     type: String,
-    enum: ['none', 'beginner', 'intermediate', 'expert'],
-    default: 'none'
+    trim: true
   },
-  isActive: {
-    type: Boolean,
-    default: true
+  motivation: {
+    type: String,
+    trim: true
   },
-  joinedDate: {
+  profilePicture: {
+    type: String
+  },
+  status: {
+    type: String,
+    enum: ['pending', 'active', 'inactive'],
+    default: 'pending'
+  },
+  totalHours: {
+    type: Number,
+    default: 0
+  },
+  rating: {
+    type: Number,
+    default: 0,
+    min: 0,
+    max: 5
+  },
+  lastActive: {
     type: Date,
     default: Date.now
   },
-  emergencyContact: {
-    name: String,
-    relationship: String,
-    phone: String
+  projects: [{
+    type: mongoose.Schema.Types.ObjectId,
+    ref: 'Project'
+  }],
+  joinDate: {
+    type: Date,
+    default: Date.now
   },
-  assignments: [{
-    requestId: {
-      type: mongoose.Schema.Types.ObjectId,
-      refPath: 'assignmentModel'
-    },
-    assignmentModel: {
-      type: String,
-      enum: ['BloodRequest', 'EmergencyRequest']
-    },
-    status: {
-      type: String,
-      enum: ['assigned', 'completed', 'cancelled'],
-      default: 'assigned'
-    },
-    assignedDate: {
-      type: Date,
-      default: Date.now
-    },
-    completedDate: Date
-  }]
-}, {
-  timestamps: true
+  createdAt: {
+    type: Date,
+    default: Date.now
+  },
+  updatedAt: {
+    type: Date,
+    default: Date.now
+  }
 });
 
-// Index for geospatial queries
-volunteerSchema.index({ location: '2dsphere' });
+// Update the updatedAt field before saving
+VolunteerSchema.pre('save', function(next) {
+  this.updatedAt = Date.now();
+  next();
+});
 
-const Volunteer = mongoose.model('Volunteer', volunteerSchema);
+// Virtual for full name - prioritize 'name' field if available
+VolunteerSchema.virtual('fullName').get(function() {
+  if (this.name) {
+    return this.name;
+  }
+  return `${this.firstName} ${this.lastName}`;
+});
 
-module.exports = Volunteer;
+// Virtual for age
+VolunteerSchema.virtual('age').get(function() {
+  if (this.dateOfBirth) {
+    const today = new Date();
+    const birthDate = new Date(this.dateOfBirth);
+    let age = today.getFullYear() - birthDate.getFullYear();
+    const monthDiff = today.getMonth() - birthDate.getMonth();
+    
+    if (monthDiff < 0 || (monthDiff === 0 && today.getDate() < birthDate.getDate())) {
+      age--;
+    }
+    
+    return age;
+  }
+  return null;
+});
+
+// Ensure virtual fields are serialized
+VolunteerSchema.set('toJSON', { virtuals: true });
+VolunteerSchema.set('toObject', { virtuals: true });
+
+module.exports = mongoose.model('Volunteer', VolunteerSchema);

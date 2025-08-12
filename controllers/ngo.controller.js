@@ -152,3 +152,124 @@ exports.registerNGO = async (req, res) => {
     });
   }
 };
+
+// Get NGO profile (authenticated NGO)
+exports.getNGOProfile = async (req, res) => {
+  try {
+    console.log('getNGOProfile method called');
+    console.log('Request NGO object:', req.ngo);
+    
+    // The NGO ID is available from the auth middleware
+    const ngoId = req.ngo.id;
+    console.log('Looking for NGO with ID:', ngoId);
+    
+    const ngo = await NGO.findById(ngoId).select('-password');
+    console.log('NGO found:', ngo ? 'Yes' : 'No');
+    
+    if (!ngo) {
+      console.log('NGO not found in database');
+      return res.status(404).json({ 
+        success: false, 
+        message: 'NGO not found' 
+      });
+    }
+
+    console.log('NGO profile retrieved successfully');
+    res.json({
+      success: true,
+      message: 'NGO profile retrieved successfully',
+      data: ngo
+    });
+  } catch (error) {
+    console.error('Error getting NGO profile:', error);
+    res.status(500).json({ 
+      success: false, 
+      message: 'Server error while retrieving profile' 
+    });
+  }
+};
+
+// Update NGO profile (authenticated NGO)
+exports.updateNGOProfile = async (req, res) => {
+  try {
+    const ngoId = req.ngo.id;
+    
+    // Find the NGO first
+    const ngo = await NGO.findById(ngoId);
+    if (!ngo) {
+      return res.status(404).json({ 
+        success: false, 
+        message: 'NGO not found' 
+      });
+    }
+
+    // Handle file upload if profile picture is provided
+    let profilePicture = ngo.profilePicture; // Keep existing if no new one
+    if (req.file) {
+      profilePicture = req.file.path;
+    }
+
+    // Parse complex fields if they're JSON strings
+    let contactPerson = ngo.contactPerson || {};
+    let socialMedia = ngo.socialMedia || {};
+    
+    if (req.body.contactPerson) {
+      try {
+        contactPerson = JSON.parse(req.body.contactPerson);
+      } catch (e) {
+        contactPerson = req.body.contactPerson;
+      }
+    }
+    
+    if (req.body.socialMedia) {
+      try {
+        socialMedia = JSON.parse(req.body.socialMedia);
+      } catch (e) {
+        socialMedia = req.body.socialMedia;
+      }
+    }
+
+    // Update fields - preserve existing registration data if not provided
+    const updateData = {
+      organizationName: req.body.organizationName || ngo.organizationName || ngo.name,
+      email: req.body.email || ngo.email,
+      phone: req.body.phone || ngo.phone || ngo.phoneNumber,
+      address: req.body.address || ngo.address,
+      city: req.body.city || ngo.city,
+      state: req.body.state || ngo.state,
+      pincode: req.body.pincode || ngo.pincode,
+      website: req.body.website || ngo.website,
+      description: req.body.description || ngo.description,
+      foundedYear: req.body.foundedYear || ngo.foundedYear || (ngo.startDate ? new Date(ngo.startDate).getFullYear().toString() : ''),
+      registrationNumber: req.body.registrationNumber || ngo.registrationNumber,
+      taxId: req.body.taxId || ngo.taxId,
+      contactPerson: {
+        name: contactPerson.name || ngo.contactPerson?.name || ngo.personalName,
+        position: contactPerson.position || ngo.contactPerson?.position || '',
+        email: contactPerson.email || ngo.contactPerson?.email || '',
+        phone: contactPerson.phone || ngo.contactPerson?.phone || ngo.personalPhone
+      },
+      socialMedia,
+      profilePicture
+    };
+
+    // Update the NGO
+    const updatedNGO = await NGO.findByIdAndUpdate(
+      ngoId,
+      updateData,
+      { new: true, runValidators: true }
+    ).select('-password');
+
+    res.json({
+      success: true,
+      message: 'NGO profile updated successfully',
+      data: updatedNGO
+    });
+  } catch (error) {
+    console.error('Error updating NGO profile:', error);
+    res.status(500).json({ 
+      success: false, 
+      message: 'Server error while updating profile' 
+    });
+  }
+};

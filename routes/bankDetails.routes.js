@@ -51,6 +51,8 @@ const upload = multer({
   fileFilter: fileFilter
 });
 
+
+
 // Routes
 router.post('/update', ngoAuth, upload.single('qrCodeImage'), bankDetailsController.updateBankDetails);
 router.get('/', ngoAuth, bankDetailsController.getBankDetails);

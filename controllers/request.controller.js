@@ -8,6 +8,35 @@ const path = require('path');
 const fs = require('fs');
 const socketUtils = require('../utils/socket');
 const { sendEmail } = require('../utils/email');
+const { 
+  sendBloodRequestNotification,
+  sendDonorAcceptanceConfirmation
+} = require('../utils/sendWhatsappNotification');
+
+// Helper function to clean and validate phone numbers
+const cleanPhoneNumber = (phone) => {
+  if (!phone) return null;
+  
+  // Remove all non-digit characters
+  const cleaned = phone.replace(/\D/g, '');
+  
+  // Check if it's a valid Indian mobile number (10 digits)
+  if (cleaned.length === 10) {
+    return cleaned;
+  }
+  
+  // If it's 11 digits and starts with 0, remove the 0
+  if (cleaned.length === 11 && cleaned.startsWith('0')) {
+    return cleaned.substring(1);
+  }
+  
+  // If it's 12 digits and starts with 91, remove the 91
+  if (cleaned.length === 12 && cleaned.startsWith('91')) {
+    return cleaned.substring(2);
+  }
+  
+  return null;
+};
 
 // Set up file upload
 const upload = multer({
@@ -285,18 +314,11 @@ exports.createRequest = async (req, res) => {
     const request = await newRequest.save();
     
     // Get user information for notification
-    const user = await User.findById(req.user.id).select('name email');
+    const user = await User.findById(req.user.id).select('name email phone');
     
     // Determine the email to use - prioritize user email from request, then from database
     // This ensures we use what the user entered in the form first
     const emailToUse = userEmail || contactInfo?.email || user?.email || null;
-    
-    console.log('Email determination:', {
-      userEmailFromRequest: userEmail,
-      contactInfoEmail: contactInfo?.email,
-      userEmailFromDB: user?.email,
-      finalEmailToUse: emailToUse
-    });
     
     // Send notification to the user
     if (user) {
@@ -304,7 +326,7 @@ exports.createRequest = async (req, res) => {
       await notificationController.addNotificationToUser(req.user.id, {
         title: 'Blood Request Created',
         message: `Your blood request for ${bloodType} blood type has been created successfully.`,
-        type: 'new_blood_request',
+        type: 'blood_request',
         urgent: urgency === 'emergency'
       });
       
@@ -357,17 +379,57 @@ exports.createRequest = async (req, res) => {
         console.log('No email address found for notification');
       }
     }
-    
+
+    // Also send WhatsApp confirmation to the requester if phone number is available
+    try {
+      const requesterMobile = contactInfo?.phone || user?.phone;
+      const cleanMobile = cleanPhoneNumber(requesterMobile);
+      if (cleanMobile) {
+        await sendBloodRequestNotification({
+          mobile: cleanMobile,
+          name: user?.name || patientName || 'User',
+          bloodType,
+          units: unitsNeeded,
+          location: `${hospital?.city || ''}, ${hospital?.state || ''}`.trim(),
+          hospital: hospital?.name || 'Not specified',
+          urgency: urgency || 'normal',
+          requiredBy
+        });
+        console.log('✅ WhatsApp sent to requester:', cleanMobile);
+      }
+    } catch (waErr) {
+      console.error('❌ Failed to send WhatsApp to requester:', waErr?.response?.data || waErr.message);
+    }
+
     // Find donors in the same state and city
     try {
       // Find donors with matching state and city
+      const compatibleTypes = getCompatibleBloodTypes(bloodType);
+      console.log(`🔍 Searching for compatible blood types: ${compatibleTypes.join(', ')} for request: ${bloodType}`);
+      
       const matchingDonors = await Donor.find({
         'address.state': hospital.state,
         'address.city': hospital.city,
-        bloodType: { $in: getCompatibleBloodTypes(bloodType) }
+        bloodType: { $in: compatibleTypes }
       }).populate('user', 'name email');
       
-      console.log(`Found ${matchingDonors.length} matching donors in ${hospital.city}, ${hospital.state}`);
+      console.log(`📞 Found ${matchingDonors.length} matching donors in ${hospital.city}, ${hospital.state} for blood group ${bloodType}`);
+      
+      // Log each donor found for debugging
+      matchingDonors.forEach((donor, index) => {
+        console.log(`  ${index + 1}. ${donor.user?.name || 'Unknown'} - ${donor.bloodType} (${donor.user?.email || 'No email'})`);
+      });
+      
+      // Debug: Check all donors in the area to see what's available
+      const allDonorsInArea = await Donor.find({
+        'address.state': hospital.state,
+        'address.city': hospital.city
+      }).populate('user', 'name email');
+      
+      console.log(`🔍 Total donors in ${hospital.city}, ${hospital.state}: ${allDonorsInArea.length}`);
+      allDonorsInArea.forEach((donor, index) => {
+        console.log(`  All ${index + 1}. ${donor.user?.name || 'Unknown'} - ${donor.bloodType} (${donor.user?.email || 'No email'})`);
+      });
       
       // Send email notifications to matching donors
       for (const donor of matchingDonors) {
@@ -397,7 +459,7 @@ exports.createRequest = async (req, res) => {
               donorHtmlContent
             );
             
-            console.log(`Sent email notification to donor: ${donor.user.email}`);
+            console.log(`📧 Email sent to donor: ${donor.user.email} (${donor.bloodType})`);
             
             // Also add in-app notification
             await notificationController.addNotificationToUser(donor.user._id, {
@@ -407,14 +469,36 @@ exports.createRequest = async (req, res) => {
               urgent: urgency === 'emergency'
             });
             
+            // Send WhatsApp notification to donor if phone number exists
+            if (donor.phone) {
+              try {
+                const cleanDonorMobile = cleanPhoneNumber(donor.phone);
+                if (cleanDonorMobile) {
+                  await sendBloodRequestNotification({
+                    mobile: cleanDonorMobile,
+                    name: donor.user?.name || 'Donor',
+                    bloodType,
+                    units: unitsNeeded,
+                    location: `${hospital?.city || ''}, ${hospital?.state || ''}`.trim(),
+                    hospital: hospital?.name || 'Not specified',
+                    urgency: urgency || 'normal',
+                    requiredBy
+                  });
+                  console.log(`✅ WhatsApp sent to donor: ${cleanDonorMobile} (${donor.bloodType})`);
+                }
+              } catch (whatsErr) {
+                console.error(`❌ Failed to send WhatsApp to donor ${donor.phone}:`, whatsErr?.response?.data || whatsErr.message);
+              }
+            }
+
           } catch (donorEmailError) {
-            console.error(`Failed to send email to donor ${donor.user.email}:`, donorEmailError);
+            console.error(`❌ Failed to send email to donor ${donor.user.email}:`, donorEmailError);
             // Continue with other donors even if one email fails
           }
         }
       }
     } catch (donorSearchError) {
-      console.error('Error finding matching donors:', donorSearchError);
+      console.error('❌ Error finding matching donors:', donorSearchError);
       // Continue execution even if donor notification fails
     }
     
@@ -735,9 +819,12 @@ exports.acceptBloodRequest = async (req, res) => {
     await donor.save();
     
     // Get requester information for notification
-    const requester = await User.findById(bloodRequest.requestedBy);
+    const requester = await User.findById(bloodRequest.requestedBy).select('name email phone');
     
     // Send notification to the requester
+
+
+    
     if (requester) {
       // Add in-app notification
       await notificationController.addNotificationToUser(requester._id, {
@@ -800,6 +887,26 @@ exports.acceptBloodRequest = async (req, res) => {
       }
     }
     
+    // Also send WhatsApp to requester about donor acceptance
+    try {
+      const requesterMobile = bloodRequest.contactInfo?.phone || requester?.phone;
+      const cleanRequesterMobile = cleanPhoneNumber(requesterMobile);
+      if (cleanRequesterMobile) {
+        await sendDonorAcceptanceConfirmation({
+          mobile: cleanRequesterMobile,
+          donorName: user?.name || 'Donor',
+          patientName: bloodRequest.patientName || 'Patient',
+          bloodType: bloodRequest.bloodType,
+          hospitalName: bloodRequest.hospital?.name || 'Not specified',
+          location: `${bloodRequest.hospital?.city || ''}, ${bloodRequest.hospital?.state || ''}`.trim(),
+          requiredBy: bloodRequest.requiredBy ? new Date(bloodRequest.requiredBy).toLocaleDateString() : 'Not specified'
+        });
+        console.log('✅ WhatsApp acceptance sent to requester:', cleanRequesterMobile);
+      }
+    } catch (waRequesterErr) {
+      console.error('❌ Failed to send WhatsApp acceptance to requester:', waRequesterErr?.response?.data || waRequesterErr.message);
+    }
+
     // Send email notification to the donor
     if (user.email) {
       try {
@@ -858,6 +965,26 @@ exports.acceptBloodRequest = async (req, res) => {
       }
     } else {
       console.log('No donor email address found for notification. User:', user);
+    }
+    
+    // Send WhatsApp confirmation to the donor about acceptance
+    try {
+      const donorMobile = donor.phone || user.phone;
+      const cleanDonorMobile = cleanPhoneNumber(donorMobile);
+      if (cleanDonorMobile) {
+        await sendDonorAcceptanceConfirmation({
+          mobile: cleanDonorMobile,
+          donorName: user?.name || 'Donor',
+          patientName: bloodRequest.patientName || 'Patient',
+          bloodType: bloodRequest.bloodType,
+          hospitalName: bloodRequest.hospital?.name || 'Not specified',
+          location: `${bloodRequest.hospital?.city || ''}, ${bloodRequest.hospital?.state || ''}`.trim(),
+          requiredBy: bloodRequest.requiredBy ? new Date(bloodRequest.requiredBy).toLocaleDateString() : 'Not specified'
+        });
+        console.log('✅ WhatsApp acceptance sent to donor:', cleanDonorMobile);
+      }
+    } catch (waAcceptErr) {
+      console.error('❌ Failed to send WhatsApp acceptance to donor:', waAcceptErr?.response?.data || waAcceptErr.message);
     }
     
     res.json(bloodRequest);
@@ -1466,3 +1593,4 @@ exports.updateDonationStatus = async (req, res) => {
     res.status(500).json({ message: 'Server error', error: error.message });
   }
 };
+

@@ -9,9 +9,7 @@ const transporter = nodemailer.createTransport({
   auth: {
     user: process.env.EMAIL_USER,
     pass: process.env.EMAIL_PASS
-  },
-  debug: true,
-  logger: true
+  }
 });
 
 // Verify connection configuration on startup
@@ -30,9 +28,6 @@ exports.sendEmail = async (to, subject, html, retries = 2) => {
     throw new Error('Missing required email parameters');
   }
 
-  console.log(`Attempting to send email to ${to} with subject "${subject}"`);
-  console.log(`Using email configuration: Gmail (${process.env.EMAIL_USER})`);
-  
   let lastError = null;
   
   // Try sending the email with retries
@@ -49,16 +44,8 @@ exports.sendEmail = async (to, subject, html, retries = 2) => {
         html
       };
       
-      console.log('Mail options:', { 
-        from: mailOptions.from,
-        to: mailOptions.to,
-        subject: mailOptions.subject,
-        htmlPreview: mailOptions.html.substring(0, 50) + '...' 
-      });
-      
       const info = await transporter.sendMail(mailOptions);
       
-      console.log(`Email sent successfully! Message ID: ${info.messageId}`);
       return info;
     } catch (error) {
       lastError = error;
@@ -83,8 +70,6 @@ exports.sendLoginNotification = async (email, name, loginTime) => {
   }
   
   try {
-    console.log(`Sending login notification to ${email} (${name})`);
-    
     // Format date and time
     const formattedDate = loginTime.toLocaleDateString('en-US', { 
       weekday: 'long', 
@@ -134,8 +119,6 @@ exports.sendRegistrationNotification = async (email, name, userData) => {
   }
   
   try {
-    console.log(`Sending registration notification to ${email} (${name})`);
-    
     const htmlContent = `
       <h2 style="color: #e53e3e;">Welcome to BloodHero!</h2>
       <p>Dear ${name},</p>

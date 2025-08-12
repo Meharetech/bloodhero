@@ -96,17 +96,34 @@ exports.updateBankDetails = async (req, res) => {
 // Get bank details for an NGO
 exports.getBankDetails = async (req, res) => {
   try {
+    console.log('=== getBankDetails called ===');
+    console.log('Request NGO object:', req.ngo);
+    console.log('NGO ID:', req.ngo?.id);
+    
     const ngoId = req.ngo.id;
     
+    if (!ngoId) {
+      console.log('No NGO ID found in request');
+      return res.status(400).json({
+        success: false,
+        message: 'NGO ID not found in request'
+      });
+    }
+    
+    console.log('Looking for bank details for NGO ID:', ngoId);
+    
     const bankDetails = await BankDetails.findOne({ ngo: ngoId });
+    console.log('Bank details found:', bankDetails);
     
     if (!bankDetails) {
+      console.log('No bank details found for NGO:', ngoId);
       return res.status(404).json({
         success: false,
         message: 'Bank details not found'
       });
     }
 
+    console.log('Sending bank details response');
     res.status(200).json({
       success: true,
       data: bankDetails
