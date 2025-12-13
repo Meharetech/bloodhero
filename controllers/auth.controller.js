@@ -17,10 +17,10 @@ exports.register = async (req, res) => {
       return res.status(400).json({ errors: errors.array() });
     }
 
-    const { 
-      name, 
-      email, 
-      password, 
+    const {
+      name,
+      email,
+      password,
       role,
       roles,
       phone,
@@ -83,27 +83,31 @@ exports.register = async (req, res) => {
     await donorProfile.save();
     console.log(`Donor profile created for user: ${name} (${email})`);
 
-    // Send registration confirmation email using dedicated function
+    // Send registration confirmation email using dedicated function (non-blocking)
     try {
-      console.log(`Sending registration notification for ${email} using dedicated function`);
-      
+      console.log(`Triggering registration notification for ${email} (background)`);
+
       const userData = {
         name,
         email,
         role: role || 'donor',
         bloodGroup
       };
-      
-      const emailResult = await sendRegistrationNotification(email, name, userData);
-      
-      if (emailResult) {
-        console.log(`Registration notification sent successfully to ${email}`);
-      } else {
-        console.log(`Failed to send registration notification to ${email}`);
-      }
-    } catch (emailError) {
-      console.error('Failed to send registration confirmation email:', emailError);
-      // Continue execution even if email fails
+
+      // Fire-and-forget - don't await
+      sendRegistrationNotification(email, name, userData)
+        .then(emailResult => {
+          if (emailResult) {
+            console.log(`Registration notification sent successfully to ${email}`);
+          } else {
+            console.log(`Failed to send registration notification to ${email}`);
+          }
+        })
+        .catch(emailError => {
+          console.error('Failed to send registration confirmation email:', emailError);
+        });
+    } catch (err) {
+      console.error('Error triggering registration email:', err);
     }
 
     // Generate JWT token
@@ -121,7 +125,7 @@ exports.register = async (req, res) => {
       { expiresIn: '24h' },
       (err, token) => {
         if (err) throw err;
-        res.status(201).json({ 
+        res.status(201).json({
           token,
           user: {
             id: user.id,
@@ -167,22 +171,25 @@ exports.login = async (req, res) => {
 
     console.log(`Login successful for user: ${user.name} (${email})`);
 
-    // Send login notification email using the dedicated function
+    // Send login notification email using the dedicated function (non-blocking)
     try {
-      console.log(`Sending login notification for ${email} using dedicated function`);
+      console.log(`Triggering login notification for ${email} (background)`);
       const loginTime = new Date();
-      
-      // Use the dedicated function for login notifications
-      const emailResult = await sendLoginNotification(email, user.name, loginTime);
-      
-      if (emailResult) {
-        console.log(`Login notification sent successfully to ${email}`);
-      } else {
-        console.log(`Failed to send login notification to ${email}`);
-      }
-    } catch (emailError) {
-      console.error('Failed to send login notification email:', emailError);
-      // Continue execution even if email fails
+
+      // Use the dedicated function for login notifications - fire and forget
+      sendLoginNotification(email, user.name, loginTime)
+        .then(emailResult => {
+          if (emailResult) {
+            console.log(`Login notification sent successfully to ${email}`);
+          } else {
+            console.log(`Failed to send login notification to ${email}`);
+          }
+        })
+        .catch(emailError => {
+          console.error('Failed to send login notification email:', emailError);
+        });
+    } catch (err) {
+      console.error('Error triggering login email:', err);
     }
 
     // Generate JWT token
@@ -200,7 +207,7 @@ exports.login = async (req, res) => {
       { expiresIn: '24h' },
       (err, token) => {
         if (err) throw err;
-        res.json({ 
+        res.json({
           token,
           user: {
             id: user.id,
@@ -268,7 +275,7 @@ exports.getCurrentUser = async (req, res) => {
     }
 
     const user = await User.findById(req.user.id).select('-password');
-    
+
     if (!user) {
       return res.status(404).json({ message: 'User not found' });
     }
@@ -299,13 +306,13 @@ exports.updateProfile = async (req, res) => {
     }
 
     const { name, email, phone, profileImage } = req.body;
-    
+
     // Build update object for User model
     const updateFields = {};
     if (name) updateFields.name = name;
     if (email) updateFields.email = email;
     if (phone) updateFields.phone = phone;
-    
+
     // Handle profile image - ensure it's not too large
     if (profileImage) {
       // If the image is a base64 string, process it
@@ -329,19 +336,19 @@ exports.updateProfile = async (req, res) => {
     ).select('-password');
 
     // Check if user has donor role (either as single role or in roles array)
-    const isDonor = 
-      user.role === 'donor' || 
+    const isDonor =
+      user.role === 'donor' ||
       (user.roles && Array.isArray(user.roles) && user.roles.includes('donor'));
 
     // If user is a donor, update donor profile as well
     if (isDonor) {
-      const { 
-        bloodType, 
-        age, 
-        weight, 
-        gender, 
-        address, 
-        location, 
+      const {
+        bloodType,
+        age,
+        weight,
+        gender,
+        address,
+        location,
         medicalHistory,
         emergencyContact,
         isAvailable
@@ -353,14 +360,14 @@ exports.updateProfile = async (req, res) => {
       if (donorProfile) {
         // Build update object for Donor model
         const donorUpdateFields = {};
-        
+
         if (bloodType) donorUpdateFields.bloodType = bloodType;
         if (age) donorUpdateFields.age = age;
         if (weight) donorUpdateFields.weight = weight;
         if (gender) donorUpdateFields.gender = gender;
         if (phone) donorUpdateFields.phone = phone;
         if (isAvailable !== undefined) donorUpdateFields.isAvailable = isAvailable;
-        
+
         // Handle nested objects
         if (address) {
           donorUpdateFields.address = {
@@ -368,21 +375,21 @@ exports.updateProfile = async (req, res) => {
             ...address
           };
         }
-        
+
         if (location && location.coordinates) {
           donorUpdateFields.location = {
             type: 'Point',
             coordinates: location.coordinates
           };
         }
-        
+
         if (medicalHistory) {
           donorUpdateFields.medicalHistory = {
             ...donorProfile.medicalHistory,
             ...medicalHistory
           };
         }
-        
+
         if (emergencyContact) {
           donorUpdateFields.emergencyContact = {
             ...donorProfile.emergencyContact,
@@ -414,7 +421,7 @@ exports.updateProfile = async (req, res) => {
           emergencyContact: emergencyContact || {},
           isAvailable: isAvailable !== undefined ? isAvailable : true
         });
-        
+
         await donorProfile.save();
       }
 
@@ -456,7 +463,7 @@ exports.getDetailedProfile = async (req, res) => {
         path: 'notifications',
         options: { sort: { date: -1 }, limit: 5 }
       });
-    
+
     if (!user) {
       return res.status(404).json({ message: 'User not found' });
     }
@@ -464,33 +471,33 @@ exports.getDetailedProfile = async (req, res) => {
     // Get additional profile data based on user role
     let profileData = null;
     let stats = {};
-    
+
     // Check if user has donor role (either as single role or in roles array)
-    const isDonor = 
-      user.role === 'donor' || 
+    const isDonor =
+      user.role === 'donor' ||
       (user.roles && Array.isArray(user.roles) && user.roles.includes('donor'));
-    
+
     if (isDonor) {
       profileData = await Donor.findOne({ user: user._id })
         .populate({
           path: 'acceptedRequests.request',
           select: 'patientName bloodType hospital urgency requiredBy'
         });
-      
+
       if (profileData) {
         // Calculate statistics
         stats = {
           totalDonations: profileData.donationHistory ? profileData.donationHistory.length : 0,
-          pendingRequests: profileData.acceptedRequests ? 
+          pendingRequests: profileData.acceptedRequests ?
             profileData.acceptedRequests.filter(r => r.status === 'accepted' || r.status === 'pending').length : 0,
-          completedDonations: profileData.acceptedRequests ? 
+          completedDonations: profileData.acceptedRequests ?
             profileData.acceptedRequests.filter(r => r.status === 'donated').length : 0,
-          lastDonation: profileData.donationHistory && profileData.donationHistory.length > 0 ? 
+          lastDonation: profileData.donationHistory && profileData.donationHistory.length > 0 ?
             profileData.donationHistory[profileData.donationHistory.length - 1].date : null
         };
       }
     }
-    
+
     // Return detailed profile information
     res.json({
       user,
@@ -579,7 +586,7 @@ exports.switchRole = async (req, res) => {
       { expiresIn: '24h' },
       (err, token) => {
         if (err) throw err;
-        res.json({ 
+        res.json({
           token,
           user: {
             id: user.id,
@@ -615,7 +622,7 @@ exports.forgotPassword = async (req, res) => {
 
     // Generate OTP (6 digits)
     const otp = crypto.randomInt(100000, 999999).toString();
-    
+
     // Store OTP with expiry (10 minutes)
     otpStore.set(email, {
       otp,
@@ -712,7 +719,7 @@ exports.resendOtp = async (req, res) => {
 
     // Generate new OTP (6 digits)
     const otp = crypto.randomInt(100000, 999999).toString();
-    
+
     // Store OTP with expiry (10 minutes)
     otpStore.set(email, {
       otp,
