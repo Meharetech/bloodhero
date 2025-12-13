@@ -4,20 +4,21 @@ const nodemailer = require('nodemailer');
 const transporter = nodemailer.createTransport({
   service: 'gmail',
   host: 'smtp.gmail.com',
-  port: 465,
-  secure: true,
+  port: 587,
+  secure: false, // true for 465, false for other ports
   auth: {
     user: process.env.EMAIL_USER,
     pass: process.env.EMAIL_PASS
   }
 });
 
+
 // Verify connection configuration on startup
-transporter.verify(function(error, success) {
+transporter.verify(function (error, success) {
   if (error) {
-    console.error('Email server connection error:', error);
+    console.error('Email server adsfasdf connection error:', error);
   } else {
-    console.log('Email server connection is ready to send messages');
+    console.log('Email server adadfsdfconnection is ready to send messages');
   }
 });
 
@@ -29,33 +30,33 @@ exports.sendEmail = async (to, subject, html, retries = 2) => {
   }
 
   let lastError = null;
-  
+
   // Try sending the email with retries
   for (let attempt = 0; attempt <= retries; attempt++) {
     try {
       if (attempt > 0) {
         console.log(`Retry attempt ${attempt} of ${retries} for sending email to ${to}`);
       }
-      
+
       const mailOptions = {
         from: `"BloodHero" <${process.env.EMAIL_USER}>`,
         to,
         subject,
         html
       };
-      
+
       const info = await transporter.sendMail(mailOptions);
-      
+
       return info;
     } catch (error) {
       lastError = error;
       console.error(`Email sending error (attempt ${attempt + 1}/${retries + 1}):`, error);
-      
+
       // If this is the last attempt, throw the error
       if (attempt === retries) {
         throw error;
       }
-      
+
       // Wait before retrying (exponential backoff)
       await new Promise(resolve => setTimeout(resolve, 1000 * Math.pow(2, attempt)));
     }
@@ -68,22 +69,22 @@ exports.sendLoginNotification = async (email, name, loginTime) => {
     console.error('Missing required parameters for login notification:', { email, name });
     return false;
   }
-  
+
   try {
     // Format date and time
-    const formattedDate = loginTime.toLocaleDateString('en-US', { 
-      weekday: 'long', 
-      year: 'numeric', 
-      month: 'long', 
-      day: 'numeric' 
+    const formattedDate = loginTime.toLocaleDateString('en-US', {
+      weekday: 'long',
+      year: 'numeric',
+      month: 'long',
+      day: 'numeric'
     });
-    
-    const formattedTime = loginTime.toLocaleTimeString('en-US', { 
-      hour: '2-digit', 
+
+    const formattedTime = loginTime.toLocaleTimeString('en-US', {
+      hour: '2-digit',
       minute: '2-digit',
       hour12: true
     });
-    
+
     const htmlContent = `
       <h2 style="color: #e53e3e;">Login Notification</h2>
       <p>Dear ${name},</p>
@@ -97,13 +98,13 @@ exports.sendLoginNotification = async (email, name, loginTime) => {
       <p>Thank you for using BloodHero!</p>
       <p style="font-size: 12px; color: #666;">This is an automated message. Please do not reply to this email.</p>
     `;
-    
+
     const result = await exports.sendEmail(
       email,
       'BloodHero - Login Notification',
       htmlContent
     );
-    
+
     return result;
   } catch (error) {
     console.error('Failed to send login notification:', error);
@@ -117,7 +118,7 @@ exports.sendRegistrationNotification = async (email, name, userData) => {
     console.error('Missing required parameters for registration notification:', { email, name });
     return false;
   }
-  
+
   try {
     const htmlContent = `
       <h2 style="color: #e53e3e;">Welcome to BloodHero!</h2>
@@ -134,13 +135,13 @@ exports.sendRegistrationNotification = async (email, name, userData) => {
       <p>Thank you for joining our mission to save lives through blood donation!</p>
       <p style="font-size: 12px; color: #666;">This is an automated message. Please do not reply to this email.</p>
     `;
-    
+
     const result = await exports.sendEmail(
       email,
       'Welcome to BloodHero - Registration Successful',
       htmlContent
     );
-    
+
     return result;
   } catch (error) {
     console.error('Failed to send registration notification:', error);
@@ -157,7 +158,7 @@ exports.emailTemplates = {
     <p>If you have any questions, please don't hesitate to contact us.</p>
     <p>Best regards,<br>The BloodHero Team</p>
   `,
-  
+
   // Blood request notification
   bloodRequest: (request) => `
     <h1>New Blood Request</h1>
@@ -170,7 +171,7 @@ exports.emailTemplates = {
     </ul>
     <p>Please check the BloodHero app for more details.</p>
   `,
-  
+
   // Emergency request notification
   emergencyRequest: (request) => `
     <h1>URGENT: Emergency Blood Request</h1>
@@ -183,7 +184,7 @@ exports.emailTemplates = {
     <p>This is an emergency situation. Your immediate response could save a life.</p>
     <p>Please check the BloodHero app for more details.</p>
   `,
-  
+
   // Donation confirmation
   donationConfirmation: (donation) => `
     <h1>Blood Donation Confirmed</h1>
@@ -195,7 +196,7 @@ exports.emailTemplates = {
     </ul>
     <p>Your donation will help save lives. Thank you for being a hero!</p>
   `,
-  
+
   // Donation confirmed by donor with photo proof
   donationConfirmed: (data) => `
     <h1>Blood Donation Confirmation</h1>
@@ -236,7 +237,7 @@ exports.emailTemplates = {
     <p>Thank you for using BloodHero!</p>
     <p>Best regards,<br>The BloodHero Team</p>
   `,
-  
+
   // Donation status updated by requester
   donationStatusUpdated: (data) => `
     <h1>Donation Status Update</h1>
@@ -254,7 +255,7 @@ exports.emailTemplates = {
     <p>Thank you for your generosity and commitment to saving lives!</p>
     <p>Best regards,<br>The BloodHero Team</p>
   `,
-  
+
   // Request fulfilled notification
   requestFulfilled: (request) => `
     <h1>Blood Request Fulfilled</h1>
