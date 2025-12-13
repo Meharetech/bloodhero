@@ -53,7 +53,7 @@ connectDB();
 
 // Middleware
 app.use(cors({
-  origin: ['https://newbrahul.onrender.com', '', 'http://thebloodhero.com', 'https://www.thebloodhero.com', 'http://www.thebloodhero.com', 'http://localhost:3015', 'http://localhost:3012'],
+  origin: ['https://blbackend-1.onrender.com', 'https://blbackend-1.onrender.com/api', 'http://thebloodhero.com', 'https://www.thebloodhero.com', 'http://www.thebloodhero.com', 'http://localhost:3015', 'http://localhost:3012'],
   credentials: true,
   methods: ['GET', 'POST', 'PUT', 'DELETE', 'OPTIONS', 'PATCH'],
   allowedHeaders: ['Content-Type', 'Authorization', 'X-Requested-With', 'x-auth-token', '*']
@@ -74,7 +74,7 @@ app.use((req, res, next) => {
     return res.status(200).end();
   }
 
-  next();
+  next()
 });
 app.use(express.json({ limit: '50mb' }));
 app.use(express.urlencoded({ extended: true, limit: '50mb' }));
