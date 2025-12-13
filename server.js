@@ -51,33 +51,22 @@ const io = socketUtils.init(server);
 // Connect to MongoDB
 connectDB();
 
-// Middleware
+// Configure JSON parsing with increased limit
+app.use(express.json({ limit: '300mb' })); 
+
+// Configure URL-encoded data parsing with increased limit
+app.use(express.urlencoded({ limit: '300mb', extended: true }));
+
+// Configure CORS for production - allow all origins
 app.use(cors({
-  origin: ['https://blbackend-1.onrender.com', 'https://blbackend-1.onrender.com/api', 'http://thebloodhero.com', 'https://www.thebloodhero.com', 'http://www.thebloodhero.com', 'http://localhost:3015', 'http://localhost:3012'],
-  credentials: true,
-  methods: ['GET', 'POST', 'PUT', 'DELETE', 'OPTIONS', 'PATCH'],
-  allowedHeaders: ['Content-Type', 'Authorization', 'X-Requested-With', 'x-auth-token', '*']
+    origin: true,  // Allow all origins
+    methods: ["GET", "POST", "PUT", "DELETE", "OPTIONS", "PATCH"],
+    allowedHeaders: ['Content-Type', 'Authorization', 'X-Requested-With', 'timeout', 'x-auth-token'],
+    credentials: true
 }));
 
-// Add a middleware to handle preflight requests and set proper headers
-app.use((req, res, next) => {
-  const origin = req.headers.origin;
-  if (origin) {
-    res.setHeader('Access-Control-Allow-Origin', origin);
-  }
-  res.setHeader('Access-Control-Allow-Credentials', 'true');
-  res.setHeader('Access-Control-Allow-Methods', 'GET, POST, PUT, DELETE, OPTIONS');
-  res.setHeader('Access-Control-Allow-Headers', 'Content-Type, Authorization, X-Requested-With, x-auth-token, *');
-
-  // Handle preflight OPTIONS requests
-  if (req.method === 'OPTIONS') {
-    return res.status(200).end();
-  }
-
-  next()
-});
-app.use(express.json({ limit: '50mb' }));
-app.use(express.urlencoded({ extended: true, limit: '50mb' }));
+// Route handler for preflight requests
+app.options('*', cors());
 
 // Ensure uploads directory exists
 const fs = require('fs');
